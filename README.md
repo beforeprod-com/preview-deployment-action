@@ -116,7 +116,7 @@ jobs:
 
 - Handles both deployment and cleanup via the `action` input (`deploy` or `cleanup`)
 - Updates PR descriptions with deployment URLs on deploy
-- Stops the BeforeProd app on cleanup (URL taken from the PR body)
+- Stops every BeforeProd app whose URL is in the PR body on cleanup
 - Ships the BeforeProd CLI binary
 
 ## Inputs

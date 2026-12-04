@@ -84,24 +84,38 @@ runs:
             }
 
             const prNumber = prs.data[0].number;
-            const currentBody = prs.data[0].body || ''; // Handle case where PR has no description
+            // Re-read immediately before writing so a parallel deploy is not overwritten.
+            const pr = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber
+            });
+            const currentBody = pr.data.body || '';
 
-            // Check if the URL is already in the description
-            if (!currentBody.includes(url)) {
-              // Add deployment URL section if it doesn't exist
-              const deploymentSection = `\n\n----\n\n## Your Preview Deployment for this branch:\n\n🚀 Deployment URL: ${url}\n\n💡 Want your own preview deployment? Get started at [beforeprod.com](https://beforeprod.com/?ref=gh-action&repo=${process.env.REPO}) and [deploy your apps in minutes](https://beforeprod.com/?ref=gh-action2&repo=${process.env.REPO})!`;
-              const newBody = currentBody + deploymentSection;
+            if (currentBody.includes(url)) {
+              console.log('Deployment URL already present in PR description');
+              return;
+            }
 
-              await github.rest.pulls.update({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                pull_number: prNumber,
-                body: newBody
-              });
+            const deploymentSection = `\n\n----\n\n## Your Preview Deployment for this branch:\n\n🚀 Deployment URL: ${url}\n\n💡 Want your own preview deployment? Get started at [beforeprod.com](https://beforeprod.com/?ref=gh-action&repo=${process.env.REPO}) and [deploy your apps in minutes](https://beforeprod.com/?ref=gh-action2&repo=${process.env.REPO})!`;
+            await github.rest.pulls.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber,
+              body: currentBody + deploymentSection
+            });
+
+            const after = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber
+            });
+            if (!(after.data.body || '').includes(url)) {
+              throw new Error('Deployment URL missing after update; another write replaced the body');
             }
           }
 
-          const maxRetries = 3;
+          const maxRetries = 5;
           const retryDelay = 2000; // 2 seconds
 
           for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -140,18 +154,21 @@ runs:
 
             const prBody = pr.data.body || '';
 
-            // Extract the deployment URL from the PR body
-            const urlMatch = prBody.match(/https:\/\/[^\s]*\.app\.beforeprod\.com/);
-            if (!urlMatch) {
+            // Every preview URL in the description. A PR can deploy more than one app.
+            const matches = prBody.matchAll(/https:\/\/([a-zA-Z0-9-]+)\.app\.beforeprod\.com/g);
+            const aliases = [];
+            for (const match of matches) {
+              if (!aliases.includes(match[1])) {
+                aliases.push(match[1]);
+              }
+            }
+            if (aliases.length === 0) {
               console.log('No deployment URL found in PR description, skipping cleanup');
-              return null;
+              return [];
             }
 
-            const url = urlMatch[0];
-            const appAlias = url.match(/https:\/\/([^\.]+)\.app\.beforeprod\.com/)[1];
-            console.log(`Found app alias: ${appAlias}`);
-
-            return appAlias;
+            console.log(`Found app aliases: ${aliases.join(', ')}`);
+            return aliases;
           }
 
           const maxRetries = 3;
@@ -159,9 +176,9 @@ runs:
 
           for (let attempt = 1; attempt <= maxRetries; attempt++) {
             try {
-              const appAlias = await extractDeploymentInfo();
-              if (appAlias) {
-                core.setOutput('app_alias', appAlias);
+              const appAliases = await extractDeploymentInfo();
+              if (appAliases && appAliases.length > 0) {
+                core.setOutput('app_aliases', appAliases.join('\n'));
                 console.log('Successfully extracted deployment info');
                 break; // Success, exit the retry loop
               }
@@ -179,9 +196,19 @@ runs:
             }
           }
 
-    - name: Stop deployment
-      if: inputs.action == 'cleanup' && steps.extract.outputs.app_alias
+    - name: Stop deployments
+      if: inputs.action == 'cleanup' && steps.extract.outputs.app_aliases != ''
       shell: sh
+      env:
+        APP_ALIASES: ${{ steps.extract.outputs.app_aliases }}
       run: |
-        echo "Running shpr app stop ${{ steps.extract.outputs.app_alias }}..."
-        ${{ github.action_path }}/shpr app stop ${{ steps.extract.outputs.app_alias }}
+        printf '%s\n' "$APP_ALIASES" | while IFS= read -r alias; do
+          if [ -z "$alias" ]; then
+            continue
+          fi
+          echo "Running shpr app stop ${alias}..."
+          # A second cleanup run is fine: an already-stopped app must not fail the job.
+          if ! ${{ github.action_path }}/shpr app stop "$alias"; then
+            echo "Warning: stop failed for ${alias}. It may already be stopped. Continuing."
+          fi
+        done

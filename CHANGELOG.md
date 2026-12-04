@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rewrote root README (permissions, secrets, usage); slimmed `.github/README.md` to point at the root README
 
 ### Fixed
+- Cleanup stops every `*.app.beforeprod.com` URL in the PR body, not only the first
+- Parallel preview deploys re-read the PR body before appending, so one deploy does not drop the other's URL
 - (via `shpr_v0.0.40`) Preview deploy no longer panics on `shpr app start <platform> <folder>` without a third URL argument
 
 ### Notes
