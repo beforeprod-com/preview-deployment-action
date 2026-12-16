@@ -8,9 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `list_apps` input (default `false`) to optionally run `shpr app list` after deploy
 - `SHPR_VERSION` file recording the bundled CLI release tag (`shpr_v0.0.44`)
 
 ### Changed
+- Deploy no longer runs `shpr app list` by default; enable with `list_apps: 'true'`
 - Bundled `shpr` binary updated to **`shpr_v0.0.44`** (`SHPR_BASE_URL` for single-host Werft targeting)
 - Bundled `shpr` binary updated to **`shpr_v0.0.43`**
 - Bundled `shpr` binary updated to **`shpr_v0.0.41`** (Improved args handling for stop deployments)

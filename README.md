@@ -73,12 +73,15 @@ jobs:
           action: 'deploy'
           platform: 'JS'  # or 'GO' for Go applications
           build_folder: './build'  # path to your build artifacts
+          # list_apps: 'true'  # optional; runs `shpr app list` after deploy (off by default)
         env:
           BP_USER: ${{ secrets.BP_USER }}
           BP_PASSWORD: ${{ secrets.BP_PASSWORD }}
 ```
 
 The action updates the PR description with the deployment URL. It is intended for `pull_request` events (`opened`, `synchronize`, `reopened`).
+
+Set `list_apps: 'true'` only when you want a post-deploy `shpr app list` dump in the job logs (debugging). It is off by default.
 
 ### Cleanup
 
