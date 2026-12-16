@@ -13,6 +13,10 @@ inputs:
     description: 'The folder containing your build artifacts'
     required: false
     default: './build'
+  list_apps:
+    description: 'After deploy, run shpr app list (debug). Off by default; set to true on demand'
+    required: false
+    default: 'false'
 outputs:
   url:
     description: 'The URL where your application is deployed'
@@ -49,6 +53,11 @@ runs:
         echo "url=$URL" >> $GITHUB_OUTPUT
         echo "time=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
 
+    - name: List apps
+      if: inputs.action == 'deploy' && inputs.list_apps == 'true'
+      shell: sh
+      run: |
+        echo "Running shpr app list (list_apps=true)..."
         ${{ github.action_path }}/shpr app list
 
     - name: Update PR description
